@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>臺灣遊蕩犬分析報告</title>
+    <!-- 引入 Leaflet (地圖套件) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <!-- 引入 GSAP (動畫套件) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <style>
+        /* 專業幾何風格：灰白底色搭配紅色主題 */
+        body { 
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; 
+            background-color: #EFEFEF; /* 淺灰背景 */
+            margin: 0; 
+            padding: 40px 20px; 
+            color: #333333; 
+            line-height: 1.8;
+            /* 背景點陣幾何線條 */
+            background-image: radial-gradient(#D3D3D3 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        .container { 
+            max-width: 900px; 
+            margin: 0 auto; 
+            background: #FFFFFF; 
+            padding: 40px; 
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.05); 
+            position: relative;
+            overflow: hidden;
+            border-bottom: 8px solid #B71C1C;
+        }
+
+        /* 專業幾何裝飾：右上角斜線與色塊 */
+        .container::before {
+            content: '';
+            position: absolute;
+            top: 0; right: 0;
+            width: 150px; height: 150px;
+            background: linear-gradient(135deg, transparent 50%, #F5F5F5 50%);
+            z-index: 0;
+            pointer-events: none;
+        }
+        .container::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 6px;
+            background: repeating-linear-gradient(45deg, #B71C1C, #B71C1C 10px, #D32F2F 10px, #D32F2F 20px);
+            z-index: 1;
+        }
+
+        /* 內容層級設定，避免被幾何裝飾覆蓋 */
+        .content-wrapper { position: relative; z-index: 2; }
+
+        h1 { text-align: center; color: #B71C1C; font-size: 32px; margin-bottom: 5px; font-weight: 900; letter-spacing: 2px;}
+        .author { text-align: center; color: #777777; font-weight: bold; margin-bottom: 30px; letter-spacing: 1px;}
+        
+        /* 標題加上幾何線條裝飾 */
+        h3 { 
+            color: #B71C1C; 
+            margin-top: 45px;
+            font-size: 20px;
+            position: relative;
+            padding-left: 15px;
+            font-weight: bold;
+        }
+        h3::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 10%;
+            width: 5px; height: 80%;
+            background-color: #B71C1C;
+        }
+        h3::after {
+            content: '';
+            display: block;
+            width: 100px; height: 2px;
+            background-color: #E0E0E0;
+            margin-top: 8px;
+        }
+
+        /* 區塊分析：極簡灰底紅字強調 */
+        .preface, .analysis { 
+            background: #F8F9FA; 
+            padding: 20px 25px; 
+            border: 1px solid #EEEEEE;
+            margin-bottom: 25px;
+            font-size: 15px;
+            position: relative;
+        }
+        .preface strong, .analysis strong { color: #D32F2F; }
+
+        /* 左上角紅色小方塊裝飾 */
+        .analysis::before {
+            content: '';
+            position: absolute;
+            top: -1px; left: -1px;
+            width: 12px; height: 12px;
+            background-color: #D32F2F;
+        }
+        
+        #map { height: 500px; width: 100%; margin-bottom: 20px; z-index: 1; border: 1px solid #DDDDDD;}
+        .legend { display: flex; justify-content: center; gap: 15px; margin-bottom: 15px; font-size: 14px; flex-wrap: wrap; color: #555;}
+        .legend span { display: inline-block; width: 14px; height: 14px; vertical-align: middle; margin-right: 6px; }
+        
+        /* GSAP 橫條圖容器設計 (灰白紅適配) */
+        #customChart { margin: 20px 0; padding: 10px 0; }
+        .bar-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 14px;
+            cursor: pointer;
+            transition: transform 0.2s ease-out;
+        }
+        .bar-row:hover { transform: translateX(5px); } /* 改為向右平移的俐落互動 */
+        .bar-label {
+            width: 65px;
+            text-align: right;
+            margin-right: 15px;
+            font-weight: bold;
+            color: #555555;
+            font-size: 14px;
+        }
+        .bar-track {
+            flex-grow: 1;
+            background-color: #F0F0F0; /* 幾何軌道 */
+            height: 20px;
+            position: relative;
+        }
+        /* 軌道加上斜紋幾何背景 */
+        .bar-track::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(0,0,0,0.02) 5px, rgba(0,0,0,0.02) 10px);
+        }
+        .bar-fill {
+            height: 100%;
+            width: 0%; 
+            position: relative;
+            z-index: 1;
+        }
+        .bar-value {
+            width: 45px;
+            margin-left: 12px;
+            font-weight: bold;
+            color: #B71C1C;
+            opacity: 0; 
+            font-family: Arial, sans-serif;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #EEEEEE;
+            font-size: 13px;
+            color: #888888;
+            line-height: 1.8;
+        }
+        .footer b { color: #B71C1C; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="content-wrapper">
+        <h1>臺灣遊蕩犬分析報告</h1>
+        <div class="author">作者：劉大華</div>
+
+        <div class="preface">
+            <strong>【前言】</strong><br>
+            本網頁的建置旨在喚起大眾對於流浪動物議題與城鄉資源分配的重視，讓「尊重生命、保護動物」的理念成為生活的一部分。透過將枯燥的數據轉化為視覺化的互動圖表，我們不僅能直觀看見各縣市遊蕩犬的分布熱區，更能深入了解當地人犬比例隱含的管理壓力與衝突風險。這有助於動保團體與政府單位更精準地投放絕育資源。本分析所有數據皆來自農業部動物保護資訊網公布之「113年各縣市遊蕩犬估計數調查結果」。
+        </div>
+
+        <h3>一、 113年各縣市遊蕩犬估計數互動地圖</h3>
+        <div class="legend">
+            <span><i style="background: #B71C1C; display: block; width: 100%; height: 100%;"></i></span> > 10,000隻 (熱區)
+            <span><i style="background: #E53935; display: block; width: 100%; height: 100%;"></i></span> 5,000 ~ 10,000隻
+            <span><i style="background: #EF9A9A; display: block; width: 100%; height: 100%;"></i></span> 1,000 ~ 5,000隻
+            <span><i style="background: #9E9E9E; display: block; width: 100%; height: 100%;"></i></span> < 1,000隻 (相對穩定)
+        </div>
+        <div id="map"></div>
+        <div class="analysis">
+            <strong>【關鍵數字分析】</strong> 全國113年遊蕩犬總數高達 141,584 隻。從地圖中可見，臺南市以 19,990 隻居冠，其次為嘉義縣（16,944隻）與高雄市（10,200隻），顯示中南部地區為遊蕩犬聚集熱區，需投入更多動保與管理資源。
+        </div>
+
+        <h3>二、 各縣市每百人遊蕩犬數 (動態數據展示)</h3>
+        <p style="text-align: center; color: #999; font-size: 13px;">（資料將自動逐筆解析顯示，點擊橫條可查看各地詳細數據）</p>
+        
+        <div id="customChart"></div>
+
+        <div class="analysis">
+            <strong>【關鍵數字分析】</strong> 將遊蕩犬數量與人口數對比，全國每百人平均有 0.605 隻遊蕩犬。比例最高的臺東縣高達 4.04 隻，其次為嘉義縣（3.50隻）與花蓮縣（2.20隻）。東部與農業縣市面臨極高的人犬比例壓力，潛在衝突風險較嚴峻。
+        </div>
+
+        <div class="footer">
+            <b>動物保護資訊網</b><br>
+            10014 臺北市中正區南海路 37 號 | 聯絡電話：(02)2381-2991<br>
+            讓「尊重生命 保護動物」理念成為生活的一部分！
+        </div>
+    </div>
+</div>
+
+<script>
+    // 113年遊蕩犬資料集 (來源：動物保護資訊網)
+    const data = [
+        { county: '新北市', pop: 4041120, total: 9982, per100: 0.25, lat: 25.0119, lng: 121.4566 },
+        { county: '臺北市', pop: 2511886, total: 1908, per100: 0.08, lat: 25.0329, lng: 121.5654 },
+        { county: '臺中市', pop: 2845909, total: 8542, per100: 0.30, lat: 24.1477, lng: 120.6736 },
+        { county: '臺南市', pop: 1859946, total: 19990, per100: 1.07, lat: 22.9997, lng: 120.2270 },
+        { county: '高雄市', pop: 2737941, total: 10200, per100: 0.37, lat: 22.6272, lng: 120.3014 },
+        { county: '桃園市', pop: 2317445, total: 7893, per100: 0.34, lat: 24.9936, lng: 121.3009 },
+        { county: '宜蘭縣', pop: 449890, total: 1630, per100: 0.36, lat: 24.7021, lng: 121.7377 },
+        { county: '新竹縣', pop: 589289, total: 2396, per100: 0.41, lat: 24.8383, lng: 121.0177 },
+        { county: '苗栗縣', pop: 534575, total: 7403, per100: 1.38, lat: 24.5601, lng: 120.8214 },
+        { county: '彰化縣', pop: 1239048, total: 9313, per100: 0.75, lat: 24.0517, lng: 120.5161 },
+        { county: '南投縣', pop: 477094, total: 9644, per100: 2.02, lat: 23.9036, lng: 120.6905 },
+        { county: '雲林縣', pop: 659468, total: 4934, per100: 0.75, lat: 23.7092, lng: 120.4313 },
+        { county: '嘉義縣', pop: 484560, total: 16944, per100: 3.50, lat: 23.4518, lng: 120.2554 },
+        { county: '屏東縣', pop: 794997, total: 10024, per100: 1.26, lat: 22.6728, lng: 120.4879 },
+        { county: '臺東縣', pop: 211544, total: 8551, per100: 4.04, lat: 22.7972, lng: 121.0713 },
+        { county: '花蓮縣', pop: 317489, total: 6983, per100: 2.20, lat: 23.9871, lng: 121.6010 },
+        { county: '澎湖縣', pop: 107739, total: 520, per100: 0.48, lat: 23.5711, lng: 119.5793 },
+        { county: '基隆市', pop: 362255, total: 3112, per100: 0.86, lat: 25.1276, lng: 121.7391 },
+        { county: '新竹市', pop: 456475, total: 516, per100: 0.11, lat: 24.8138, lng: 120.9675 },
+        { county: '嘉義市', pop: 263584, total: 906, per100: 0.34, lat: 23.4800, lng: 120.4491 },
+        { county: '金門縣', pop: 144149, total: 167, per100: 0.12, lat: 24.4491, lng: 118.3706 },
+        { county: '連江縣', pop: 14039, total: 26, per100: 0.19, lat: 26.1505, lng: 119.9360 }
+    ];
+
+    // 專業色階：深紅到淺灰
+    function getColor(total) {
+        return total > 10000 ? '#B71C1C' : 
+               total > 5000  ? '#E53935' : 
+               total > 1000  ? '#EF9A9A' : 
+                               '#9E9E9E';  
+    }
+
+    // --- 1. 繪製互動地圖 (採用 CartoDB 淺灰底圖樣式以符合灰白底色要求) ---
+    const map = L.map('map').setView([23.6978, 120.9605], 7);
+    
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    }).addTo(map);
+
+    data.forEach(item => {
+        // 利用幾何方形標記取代圓點，增強專業風格
+        const marker = L.circleMarker([item.lat, item.lng], {
+            radius: Math.sqrt(item.total) / 10 + 5,
+            fillColor: getColor(item.total),
+            color: '#FFFFFF', 
+            weight: 1.5,
+            opacity: 1,
+            fillOpacity: 0.9
+        }).addTo(map);
+        
+        marker.bindPopup(`
+            <b style="font-size:16px; color:#B71C1C;">${item.county}</b><br>
+            遊蕩犬估計數：<b style="color:#333">${item.total.toLocaleString()}</b> 隻<br>
+            人口數：${item.pop.toLocaleString()} 人<br>
+            每百人遊蕩犬數：${item.per100} 隻
+        `);
+    });
+
+    // --- 2. GSAP 動態橫條圖 ---
+    const chartContainer = document.getElementById('customChart');
+    const sortedData = [...data].sort((a, b) => b.per100 - a.per100);
+    const maxPer100 = 4.5; 
+
+    sortedData.forEach((d, i) => {
+        const widthPercent = (d.per100 / maxPer100) * 100;
+        const color = getColor(d.total);
+        
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'bar-row';
+        rowDiv.onclick = () => alert(`【${d.county} 詳細數據】\n遊蕩犬估計數：${d.total.toLocaleString()} 隻\n人口數：${d.pop.toLocaleString()} 人\n每百人遊蕩犬數：${d.per100} 隻`);
+        
+        const labelDiv = document.createElement('div');
+        labelDiv.className = 'bar-label';
+        labelDiv.innerText = d.county;
+        
+        const trackDiv = document.createElement('div');
+        trackDiv.className = 'bar-track';
+        const fillDiv = document.createElement('div');
+        fillDiv.className = 'bar-fill';
+        fillDiv.style.backgroundColor = color;
+        fillDiv.dataset.width = widthPercent + '%'; 
+        trackDiv.appendChild(fillDiv);
+        
+        const valDiv = document.createElement('div');
+        valDiv.className = 'bar-value';
+        valDiv.innerText = d.per100;
+
+        rowDiv.appendChild(labelDiv);
+        rowDiv.appendChild(trackDiv);
+        rowDiv.appendChild(valDiv);
+        chartContainer.appendChild(rowDiv);
+    });
+
+    // GSAP 無限循環動畫，設定專業的 ease out 特效
+    const tl = gsap.timeline({ repeat: -1, repeatDelay: 4 });
+
+    tl.to('.bar-fill', {
+        width: function(index, target) { return target.dataset.width; },
+        duration: 0.6,
+        ease: "power2.out",
+        stagger: 0.1 
+    }, 0);
+
+    tl.to('.bar-value', {
+        opacity: 1,
+        x: 5,
+        duration: 0.3,
+        ease: "power1.out",
+        stagger: 0.1
+    }, 0.2); 
+
+</script>
+</body>
+</html>
